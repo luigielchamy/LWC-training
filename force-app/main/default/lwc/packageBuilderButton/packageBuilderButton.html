@@ -1,0 +1,172 @@
+<template>
+    <!-- Locked State: Shown when the Opportunity already has saved products -->
+    <template if:true={isBuilderLocked}>
+        <div class="slds-box slds-theme_shade slds-text-align_center slds-p-around_large">
+            <lightning-icon icon-name="utility:lock" size="medium" class="slds-m-bottom_small"></lightning-icon>
+            <h2 class="slds-text-heading_medium slds-m-bottom_x-small">Package Builder Locked</h2>
+            <p class="slds-text-body_regular slds-text-color_weak">
+                A package has already been saved to this booking. To build a new package, remove all existing products from the Opportunity first.
+            </p>
+        </div>
+    </template>
+
+    <template if:false={isBuilderLocked}>
+        <lightning-card title="VGTS Package Builder Workspace" icon-name="custom:custom68">
+            <div class="slds-p-around_medium">
+                <!-- Total Package Quote Summary -->
+                <div class="slds-m-bottom_medium slds-box slds-theme_shade">
+                    <span class="slds-text-heading_small">Total Package Quote: </span>
+                    <span class="slds-text-heading_medium slds-m-left_small font-weight-bold">
+                        <lightning-formatted-number value={totalPackagePrice} format-style="currency" currency-code="USD"></lightning-formatted-number>
+                    </span>
+                </div>
+
+                <div class="slds-grid slds-gutters">
+                    <!-- 1. Select Flight/Hotel/Service Asset Catalog -->
+                    <div class="slds-col slds-size_4-of-12 slds-border_right">
+                        <!--Price Book Selection-->
+                        <div class="slds-m-bottom_medium">
+                            <lightning-combobox
+                                name="pricebookSelector"
+                                label="Select Price Book"
+                                value={selectedPricebookId}
+                                placeholder="Choose a Price Book..."
+                                options={pricebookOptions}
+                                onchange={handlePricebookChange}>
+                            </lightning-combobox>
+                        </div>
+                        <!-- Two-Part Filter Bar -->
+                        <div class="slds-grid slds-gutters slds-m-bottom_small">
+                            <!-- Category (Product Family) Dropdown -->
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_4-of-12">
+                                <lightning-combobox
+                                    name="categoryFilter"
+                                    label="Category"
+                                    value={selectedCategory}
+                                    placeholder="All Categories"
+                                    options={categoryOptions}
+                                    onchange={handleCategoryChange}>
+                                </lightning-combobox>
+                            </div>
+
+                            <!-- Live Keyword Search Box -->
+                            <div class="slds-col slds-size_1-of-1 slds-medium-size_8-of-12">
+                                <lightning-input
+                                    type="search"
+                                    name="keywordSearch"
+                                    label="Search Assets"
+                                    value={searchKeyword}
+                                    placeholder="Search by product name or code..."
+                                    onchange={handleSearchChange}>
+                                </lightning-input>
+                            </div>
+                        </div>
+
+                        <!--Products related to pricebook-->
+                        <h3 class="slds-text-heading_small slds-m-bottom_small">1. Select Flight/Hotel/Service Asset</h3>
+                        <template if:true={paginatedInventory.length}>
+                            <div class="slds-scrollable_y" style="max-height: 400px;">
+                                <template for:each={paginatedInventory} for:item="inv">
+                                    <div key={inv.pricebookEntryId} class="slds-box slds-m-bottom_small slds-p-around_small slds-theme_default">
+                                        <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center">
+                                            <div>
+                                                <p class="slds-text-title_bold">{inv.productName}</p>
+                                                <p class="slds-text-body_small slds-text-color_weak">{inv.productFamily}</p>
+                                                <p class="slds-text-body_small">
+                                                    <lightning-formatted-number value={inv.standardPrice} format-style="currency" currency-code="USD"></lightning-formatted-number>
+                                                </p>
+                                            </div>
+                                            <lightning-button-icon 
+                                                icon-name="utility:add" 
+                                                variant="border-filled" 
+                                                alternative-text="Add Item" 
+                                                data-id={inv.pricebookEntryId} 
+                                                onclick={handleAddItem}>
+                                            </lightning-button-icon>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+
+                            <template if:true={showPagination}>
+                                <div class="slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-m-top_small slds-p-top_x-small slds-border_top">
+                                    <lightning-button
+                                        label="Previous"
+                                        icon-name="utility:chevronleft"
+                                        onclick={handlePreviousPage}
+                                        disabled={isFirstPage}>
+                                    </lightning-button>
+
+                                    <span class="slds-text-body_small slds-text-color_weak">
+                                        Page {currentPage} of {totalPages} ({availableInventory.length} items)
+                                    </span>
+
+                                    <lightning-button
+                                        label="Next"
+                                        icon-name="utility:chevronright"
+                                        icon-position="right"
+                                        onclick={handleNextPage}
+                                        disabled={isLastPage}>
+                                    </lightning-button>
+                                </div>
+                            </template>
+                        </template>
+                    </div>
+
+                    <!-- 2. Apply Supplier Cost, Markup, & Local Taxes Configuration Workspace -->
+                    <div class="slds-col slds-size_8-of-12">
+                        <h3 class="slds-text-heading_small slds-m-bottom_small">2. Apply Supplier Cost, Markup, & Local Taxes</h3>
+                        <!--If packageItems is empty-->
+                        <template if:false={packageItems.length}>
+                            <div class="slds-align_absolute-center slds-text-color_weak slds-m-top_large">
+                                No items appended to the itinerary yet. Select assets from the catalog.
+                            </div>
+                        </template>
+                        
+                        <!--When packageItems isn't empty-->
+                        <template if:true={packageItems.length}>
+                            <table class="slds-table slds-table_bordered slds-table_cell-buffer">
+                                <thead>
+                                    <tr class="slds-line-height_reset">
+                                        <th scope="col"><div class="slds-truncate" title="Service Details">Service Details</div></th>
+                                        <th scope="col" style="width: 80px;"><div class="slds-truncate" title="Qty">Qty</div></th>
+                                        <th scope="col"><div class="slds-truncate" title="Net Supplier Cost">Net Supplier Cost</div></th>
+                                        <th scope="col"><div class="slds-truncate" title="Agency Markup">Agency Markup</div></th>
+                                        <th scope="col"><div class="slds-truncate" title="Tax Fee">Tax Fee</div></th>
+                                        <th scope="col"><div class="slds-truncate" title="Retail Price">Retail Price</div></th>
+                                        <th scope="col" style="width: 50px;"><div class="slds-truncate" title="Actions"></div></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <template for:each={packageItems} for:item="item" for:index="index">
+                                        <tr key={item.pricebookEntryId} class="slds-hint-parent">
+                                            <td><div class="slds-truncate slds-text-title_bold" title={item.productName}>{item.productName}</div></td>
+                                            <td><lightning-input type="number" name="quantity" variant="label-hidden" value={item.quantity} data-index={index} onchange={handlePricingChange} min="1"></lightning-input></td>
+                                            <td><lightning-input type="number" formatter="currency" name="supplierCost" variant="label-hidden" value={item.supplierCost} data-index={index} onchange={handlePricingChange} step="0.01"></lightning-input></td>
+                                            <td><lightning-input type="number" formatter="currency" name="agencyMarkup" variant="label-hidden" value={item.agencyMarkup} data-index={index} onchange={handlePricingChange} step="0.01"></lightning-input></td>
+                                            <td><lightning-input type="number" formatter="currency" name="taxes" variant="label-hidden" value={item.taxes} data-index={index} onchange={handlePricingChange} step="0.01"></lightning-input></td>
+                                            <td>
+                                                <div class="slds-truncate slds-p-top_xx-small">
+                                                    <lightning-formatted-number value={item.retailPrice} format-style="currency" currency-code="USD"></lightning-formatted-number>
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <lightning-button-icon icon-name="utility:delete" variant="bare" alternative-text="Discard Item" icon-class="slds-button__icon_hint" data-index={index} onclick={handleRemoveItem}></lightning-button-icon>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+
+                            <!-- Footer Actions: Rendered only when packageItems has entries -->
+                            <div class="slds-m-top_medium slds-float_right slds-grid slds-grid_vertical-align-center">
+                                <lightning-button variant="neutral" label="Clear Workspace" onclick={handleClearWorkspace} icon-name="utility:clear" class="slds-m-right_small"></lightning-button>
+                                <lightning-button variant="brand" label="Save Package" onclick={handleSavePackage} icon-name="utility:save"></lightning-button>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </lightning-card>
+    </template>
+</template>
